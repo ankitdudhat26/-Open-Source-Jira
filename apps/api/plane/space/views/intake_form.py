@@ -30,6 +30,7 @@ from plane.db.models.intake import SourceType
 from plane.settings.storage import S3Storage
 from plane.utils.asset_paths import asset_storage_key
 from plane.utils.host import base_host
+from plane.utils.teams import queue_intake_teams
 from plane.utils.intake_form import (
     invited_projects,
     is_invited,
@@ -192,6 +193,8 @@ class IntakeFormRequestEndpoint(BaseAPIView):
         # the members switched on in Settings → Intake get an email (once the request is saved)
         app_url = base_host(request=request, is_app=True)
         transaction.on_commit(lambda: intake_request_received.delay(str(intake_issue.id), app_url))
+        # and a card in the project's Microsoft Teams channels
+        queue_intake_teams(intake_issue, request)
         return Response(
             {"id": str(intake_issue.id), "issue_id": str(issue.id), "project_id": str(project.id)},
             status=status.HTTP_201_CREATED,

@@ -40,6 +40,21 @@ export type TIntakeFormInvite = {
   created_at: string;
 };
 
+/** A Microsoft Teams channel or chat that gets a card for every new Intake request. */
+export type TIntakeTeamsChannel = {
+  id: string;
+  name: string;
+  /** enough of the link to recognise it (the full link is a secret and never comes back) */
+  url_masked: string;
+  is_enabled: boolean;
+  /** the last delivery: "sent", "failed" or "" before the first one */
+  last_status: "" | "sent" | "failed";
+  last_error: string;
+  last_sent_at: string | null;
+  failure_count: number;
+  created_at: string;
+};
+
 const unwrap = <T>(promise: Promise<{ data: T }>): Promise<T> =>
   promise
     .then((response) => response?.data)
@@ -88,6 +103,46 @@ export class IntakeFormService extends APIService {
 
   removeInvite(workspaceSlug: string, projectId: string, inviteId: string): Promise<void> {
     return unwrap(this.delete(`${this.url(workspaceSlug, projectId)}invites/${inviteId}/`));
+  }
+
+  // ---- Microsoft Teams --------------------------------------------------------------------------------------------
+
+  private teamsUrl(workspaceSlug: string, projectId: string) {
+    return `/api/workspaces/${workspaceSlug}/projects/${projectId}/intake-teams/`;
+  }
+
+  fetchTeamsChannels(workspaceSlug: string, projectId: string): Promise<TIntakeTeamsChannel[]> {
+    return unwrap(this.get(this.teamsUrl(workspaceSlug, projectId)));
+  }
+
+  addTeamsChannel(
+    workspaceSlug: string,
+    projectId: string,
+    data: { name: string; url: string }
+  ): Promise<TIntakeTeamsChannel> {
+    return unwrap(this.post(this.teamsUrl(workspaceSlug, projectId), data));
+  }
+
+  updateTeamsChannel(
+    workspaceSlug: string,
+    projectId: string,
+    channelId: string,
+    data: Partial<{ name: string; url: string; is_enabled: boolean }>
+  ): Promise<TIntakeTeamsChannel> {
+    return unwrap(this.patch(`${this.teamsUrl(workspaceSlug, projectId)}${channelId}/`, data));
+  }
+
+  removeTeamsChannel(workspaceSlug: string, projectId: string, channelId: string): Promise<void> {
+    return unwrap(this.delete(`${this.teamsUrl(workspaceSlug, projectId)}${channelId}/`));
+  }
+
+  /** sends a sample card now; resolves with the channel and its new delivery status, or rejects with Teams' answer */
+  testTeamsChannel(
+    workspaceSlug: string,
+    projectId: string,
+    channelId: string
+  ): Promise<{ ok: boolean; channel: TIntakeTeamsChannel }> {
+    return unwrap(this.post(`${this.teamsUrl(workspaceSlug, projectId)}${channelId}/test/`));
   }
 }
 

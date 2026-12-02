@@ -27,6 +27,7 @@ from plane.utils.content_validator import validate_html_content
 from plane.utils.issue_filters import issue_filters
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.db.models.intake import SourceType
+from plane.utils.teams import queue_intake_teams
 
 
 class IntakeIssuePublicViewSet(BaseViewSet):
@@ -176,12 +177,14 @@ class IntakeIssuePublicViewSet(BaseViewSet):
             epoch=int(timezone.now().timestamp()),
         )
         # create an intake issue
-        IntakeIssue.objects.create(
+        intake_issue = IntakeIssue.objects.create(
             intake_id=intake_id,
             project_id=project_deploy_board.project_id,
             issue=issue,
             source=SourceType.IN_APP,
         )
+        # a card in the project's Microsoft Teams channels
+        queue_intake_teams(intake_issue, request)
 
         serializer = IssueStateIntakeSerializer(issue)
         return Response(serializer.data, status=status.HTTP_200_OK)

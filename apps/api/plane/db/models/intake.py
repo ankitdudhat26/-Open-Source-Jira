@@ -141,3 +141,31 @@ class IntakeFormInvite(ProjectBaseModel):
 
     def __str__(self):
         return f"{self.email} <{self.project_id}>"
+
+
+class IntakeTeamsChannel(ProjectBaseModel):
+    """A Microsoft Teams channel or chat that gets a card for every new Intake request of the project.
+
+    It is a Teams "Workflows" webhook: someone in Teams adds the workflow "Send webhook alerts to a channel" (or "…to a
+    chat") and pastes its link in the project's Intake settings. The link is a secret (anyone holding it can post
+    there), so it is stored encrypted and never sent back in full.
+    """
+
+    name = models.CharField(max_length=255)
+    # encrypted with plane.license.utils.encryption.encrypt_data
+    webhook_url = models.TextField()
+    is_enabled = models.BooleanField(default=True)
+    # what happened the last time a card was sent: "sent", "failed" (with the reason) or "" before the first one
+    last_status = models.CharField(max_length=20, blank=True, default="")
+    last_error = models.TextField(blank=True, default="")
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    failure_count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        verbose_name = "Intake Teams Channel"
+        verbose_name_plural = "Intake Teams Channels"
+        db_table = "intake_teams_channels"
+        ordering = ("created_at",)
+
+    def __str__(self):
+        return f"{self.project_id} → {self.name}"

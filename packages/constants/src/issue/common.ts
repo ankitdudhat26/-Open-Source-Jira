@@ -160,6 +160,7 @@ export const ISSUE_DISPLAY_PROPERTIES_KEYS: (keyof IIssueDisplayProperties)[] = 
   "estimate",
   "created_on",
   "updated_on",
+  "created_by",
   "modules",
   "cycle",
   "issue_type",
@@ -219,6 +220,9 @@ export const ISSUE_DISPLAY_PROPERTIES: {
   },
   { key: "modules", titleTranslationKey: "common.module" },
   { key: "cycle", titleTranslationKey: "common.cycle" },
+  { key: "created_on", titleTranslationKey: "common.sort.created_on" },
+  { key: "updated_on", titleTranslationKey: "common.sort.updated_on" },
+  { key: "created_by", titleTranslationKey: "common.created_by" },
 ];
 
 export const SPREADSHEET_PROPERTY_LIST: (keyof IIssueDisplayProperties)[] = [
@@ -233,6 +237,7 @@ export const SPREADSHEET_PROPERTY_LIST: (keyof IIssueDisplayProperties)[] = [
   "estimate",
   "created_on",
   "updated_on",
+  "created_by",
   "link",
   "attachment_count",
   "sub_issue_count",
@@ -253,6 +258,14 @@ export const SPREADSHEET_PROPERTY_DETAILS: {
     ascendingOrderKey: "assignees__first_name",
     ascendingOrderTitle: "A",
     descendingOrderKey: "-assignees__first_name",
+    descendingOrderTitle: "Z",
+    icon: "MembersPropertyIcon",
+  },
+  created_by: {
+    i18n_title: "common.created_by",
+    ascendingOrderKey: "created_by__first_name",
+    ascendingOrderTitle: "A",
+    descendingOrderKey: "-created_by__first_name",
     descendingOrderTitle: "Z",
     icon: "MembersPropertyIcon",
   },

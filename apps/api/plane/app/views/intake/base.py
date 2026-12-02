@@ -52,6 +52,7 @@ from plane.app.views.base import BaseAPIView
 from plane.utils.timezone_converter import user_timezone_converter
 from plane.utils.global_paginator import paginate
 from plane.utils.host import base_host
+from plane.utils.teams import queue_intake_teams
 from plane.db.models.intake import IntakeIssueStatus, SourceType
 from plane.bgtasks.intake_request_status_task import intake_request_status
 from plane.utils.intake_form import get_form, strip_hidden_fields
@@ -285,6 +286,8 @@ class IntakeIssueViewSet(BaseViewSet):
                 issue_id=serializer.data["id"],
                 source=SourceType.IN_APP,
             )
+            # a card in the project's Microsoft Teams channels
+            queue_intake_teams(intake_issue, request)
             # Create an Issue Activity
             issue_activity.delay(
                 type="issue.activity.created",

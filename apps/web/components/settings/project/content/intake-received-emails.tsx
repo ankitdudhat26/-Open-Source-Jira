@@ -63,8 +63,8 @@ export const IntakeReceivedEmails = observer(function IntakeReceivedEmails(props
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h4 className="text-body-sm-medium text-primary">Intake received emails</h4>
-          <p className="text-caption-md-regular text-tertiary">
+          <h4 className="text-h6-medium text-primary">Intake received emails</h4>
+          <p className="mt-1 text-body-xs-regular text-tertiary">
             When a client sends a request on the link, the members switched on here get an email with the request and a
             link to open it in Intake. Everyone is off until you switch them on.
           </p>

@@ -29,6 +29,7 @@ from plane.app.permissions import ProjectLitePermission
 from plane.bgtasks.issue_activities_task import issue_activity
 from plane.db.models import Intake, IntakeIssue, Issue, Project, ProjectMember, State, StateGroup
 from plane.utils.host import base_host
+from plane.utils.teams import queue_intake_teams
 from plane.utils.content_validator import validate_html_content
 from .base import BaseAPIView
 from plane.db.models.intake import SourceType
@@ -208,6 +209,8 @@ class IntakeIssueListCreateAPIEndpoint(BaseAPIView):
             issue=issue,
             source=SourceType.IN_APP,
         )
+        # a card in the project's Microsoft Teams channels
+        queue_intake_teams(intake_issue, request)
         # Create an Issue Activity
         issue_activity.delay(
             type="issue.activity.created",

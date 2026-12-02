@@ -197,6 +197,11 @@ from .intake.base import (
     IntakeWorkItemDescriptionVersionEndpoint,
 )
 from .intake.form import IntakeFormEndpoint, IntakeFormInviteEndpoint, IntakeFormResetLinkEndpoint
+from .intake.teams import (
+    IntakeTeamsChannelDetailEndpoint,
+    IntakeTeamsChannelEndpoint,
+    IntakeTeamsChannelTestEndpoint,
+)
 
 from .analytic.base import (
     AnalyticsEndpoint,

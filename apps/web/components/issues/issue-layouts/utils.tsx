@@ -64,6 +64,7 @@ import { ISSUE_GROUP_BY_OPTIONS } from "@plane/constants";
 import {
   SpreadsheetAssigneeColumn,
   SpreadsheetAttachmentColumn,
+  SpreadsheetCreatedByColumn,
   SpreadsheetCreatedOnColumn,
   SpreadsheetDueDateColumn,
   SpreadsheetEstimateColumn,
@@ -905,6 +906,7 @@ export const SpreadSheetPropertyIconMap: Record<string, FC<ISvgIcons>> = {
 
 export const SPREADSHEET_COLUMNS: { [key in keyof IIssueDisplayProperties]: TSpreadsheetColumn } = {
   assignee: SpreadsheetAssigneeColumn,
+  created_by: SpreadsheetCreatedByColumn,
   created_on: SpreadsheetCreatedOnColumn,
   due_date: SpreadsheetDueDateColumn,
   estimate: SpreadsheetEstimateColumn,

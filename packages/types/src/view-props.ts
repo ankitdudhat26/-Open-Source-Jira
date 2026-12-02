@@ -56,7 +56,9 @@ export type TIssueOrderByOptions =
   | "attachment_count"
   | "-attachment_count"
   | "sub_issues_count"
-  | "-sub_issues_count";
+  | "-sub_issues_count"
+  | "created_by__first_name"
+  | "-created_by__first_name";
 
 export type TIssueGroupingFilters = "active" | "backlog";
 
@@ -179,6 +181,7 @@ export interface IIssueDisplayProperties {
   estimate?: boolean;
   created_on?: boolean;
   updated_on?: boolean;
+  created_by?: boolean;
   modules?: boolean;
   cycle?: boolean;
   issue_type?: boolean;

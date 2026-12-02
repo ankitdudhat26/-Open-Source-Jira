@@ -32,10 +32,12 @@ import { MemberSelect } from "@/components/dropdowns/member/member-select";
 import { ModuleSelect } from "@/components/dropdowns/module/module-select";
 import { PrioritySelect } from "@/components/dropdowns/priority/priority-select";
 import { StateSelect } from "@/components/dropdowns/state/state-select";
+import { ButtonAvatars } from "@/components/dropdowns/member/avatar";
 // hooks
 import { useProjectEstimates } from "@/hooks/store/estimates";
 import { useIssues } from "@/hooks/store/use-issues";
 import { useLabel } from "@/hooks/store/use-label";
+import { useMember } from "@/hooks/store/use-member";
 import { useProject } from "@/hooks/store/use-project";
 import { useProjectState } from "@/hooks/store/use-project-state";
 import { useUserProfile } from "@/hooks/store/user";
@@ -74,6 +76,11 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
   const { getStateById } = useProjectState();
   const { data: userProfile } = useUserProfile();
   const { isMobile } = usePlatformOS();
+  const { getUserDetails } = useMember();
+  const creator = issue.created_by ? getUserDetails(issue.created_by) : undefined;
+  const creatorName = creator
+    ? `${creator.first_name ?? ""} ${creator.last_name ?? ""}`.trim() || creator.display_name
+    : "";
   const projectDetails = getProjectById(issue.project_id);
 
   // router
@@ -459,6 +466,21 @@ export const IssueProperties = observer(function IssueProperties(props: IIssuePr
           >
             <LinkOutline className="h-3 w-3 flex-shrink-0" />
             <div className="text-caption-sm-regular">{issue.link_count}</div>
+          </div>
+        </Tooltip>
+      </WithDisplayPropertiesHOC>
+
+      {/* created by */}
+      <WithDisplayPropertiesHOC
+        displayProperties={displayProperties}
+        displayPropertyKey="created_by"
+        shouldRenderProperty={(properties) => !!properties.created_by && !!creator}
+      >
+        <Tooltip label={`${t("common.created_by")}: ${creatorName}`} disabled={isMobile}>
+          <div className="flex h-5 flex-shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border-[0.5px] border-strong px-2 py-1 text-caption-sm-regular text-tertiary">
+            <span>{t("common.created_by")}</span>
+            <ButtonAvatars showTooltip={false} userIds={creator?.id ?? null} />
+            <span className="max-w-24 truncate text-secondary">{creatorName}</span>
           </div>
         </Tooltip>
       </WithDisplayPropertiesHOC>

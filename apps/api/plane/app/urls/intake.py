@@ -12,6 +12,9 @@ from plane.app.views import (
     IntakeFormEndpoint,
     IntakeFormInviteEndpoint,
     IntakeFormResetLinkEndpoint,
+    IntakeTeamsChannelDetailEndpoint,
+    IntakeTeamsChannelEndpoint,
+    IntakeTeamsChannelTestEndpoint,
 )
 
 
@@ -25,6 +28,21 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/intake-form/reset-link/",
         IntakeFormResetLinkEndpoint.as_view(),
         name="intake-form-reset-link",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-teams/",
+        IntakeTeamsChannelEndpoint.as_view(),
+        name="intake-teams-channels",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-teams/<uuid:pk>/",
+        IntakeTeamsChannelDetailEndpoint.as_view(),
+        name="intake-teams-channel",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-teams/<uuid:pk>/test/",
+        IntakeTeamsChannelTestEndpoint.as_view(),
+        name="intake-teams-channel-test",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/intake-form/invites/",

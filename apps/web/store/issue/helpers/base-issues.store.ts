@@ -157,6 +157,8 @@ const ISSUE_ORDERBY_KEY: Record<TIssueOrderByOptions, keyof TIssue> = {
   "-state__name": "state_id",
   assignees__first_name: "assignee_ids",
   "-assignees__first_name": "assignee_ids",
+  created_by__first_name: "created_by",
+  "-created_by__first_name": "created_by",
   labels__name: "label_ids",
   "-labels__name": "label_ids",
   issue_module__module__name: "module_ids",
@@ -1783,7 +1785,7 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
    * @returns string | string[] of sortable fields to be used for sorting
    */
   populateIssueDataForSorting(
-    dataType: "state_id" | "label_ids" | "assignee_ids" | "module_ids" | "cycle_id" | "estimate_point",
+    dataType: "state_id" | "label_ids" | "assignee_ids" | "created_by" | "module_ids" | "cycle_id" | "estimate_point",
     dataIds: string | string[] | null | undefined,
     projectId: string | undefined | null,
     order?: "asc" | "desc"
@@ -1813,7 +1815,8 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
         }
         break;
       }
-      case "assignee_ids": {
+      case "assignee_ids":
+      case "created_by": {
         const memberMap = this.rootIssueStore?.memberMap;
         if (!memberMap) break;
         for (const dataId of dataIdsArray) {
@@ -2045,6 +2048,25 @@ export abstract class BaseIssuesStore implements IBaseIssuesStore {
               getSortOrderToFilterEmptyValues.bind(null, "assignee_ids"), //preferring sorting based on empty values to always keep the empty values below
               (issue) =>
                 this.populateIssueDataForSorting("assignee_ids", issue?.["assignee_ids"], issue?.["project_id"], "asc"),
+            ],
+            ["asc", "desc"]
+          )
+        );
+
+      case "created_by__first_name":
+        return getIssueIds(
+          orderBy(array, [
+            getSortOrderToFilterEmptyValues.bind(null, "created_by"),
+            (issue) => this.populateIssueDataForSorting("created_by", issue?.["created_by"], issue?.["project_id"]),
+          ])
+        );
+      case "-created_by__first_name":
+        return getIssueIds(
+          orderBy(
+            array,
+            [
+              getSortOrderToFilterEmptyValues.bind(null, "created_by"),
+              (issue) => this.populateIssueDataForSorting("created_by", issue?.["created_by"], issue?.["project_id"]),
             ],
             ["asc", "desc"]
           )

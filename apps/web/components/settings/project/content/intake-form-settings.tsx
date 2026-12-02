@@ -20,6 +20,7 @@ import type { TIntakeFormField, TIntakeFormInvite } from "@/services/intake-form
 import { intakeFormService } from "@/services/intake-form.service";
 // local imports
 import { IntakeReceivedEmails } from "./intake-received-emails";
+import { IntakeTeamsSettings } from "./intake-teams-settings";
 
 type Props = {
   workspaceSlug: string;
@@ -191,8 +192,8 @@ export function IntakeFormSettings(props: Props) {
       {isIntakeEnabled && (
         <div className="flex flex-col gap-3">
           <div>
-            <h4 className="text-body-sm-medium text-primary">Invited clients</h4>
-            <p className="text-caption-md-regular text-tertiary">
+            <h4 className="text-h6-medium text-primary">Invited clients</h4>
+            <p className="mt-1 text-body-xs-regular text-tertiary">
               Each person logs in on the link with this email. Only they can send requests.
               {!form.is_enabled && " Turn on the request link so they can use it."}
             </p>
@@ -284,11 +285,14 @@ export function IntakeFormSettings(props: Props) {
         }
       />
 
+      {/* every new request posted to Microsoft Teams */}
+      <IntakeTeamsSettings workspaceSlug={workspaceSlug} projectId={projectId} isIntakeEnabled={isIntakeEnabled} />
+
       {/* the fields */}
       <div className="flex flex-col gap-3">
         <div>
-          <h4 className="text-body-sm-medium text-primary">Request form</h4>
-          <p className="text-caption-md-regular text-tertiary">
+          <h4 className="text-h6-medium text-primary">Request form</h4>
+          <p className="mt-1 text-body-xs-regular text-tertiary">
             The fields clients see on the request form. Turn off what this project does not need.
           </p>
         </div>
