@@ -19,6 +19,7 @@ import { SettingsBoxedControlItem } from "@/components/settings/boxed-control-it
 import type { TIntakeFormField, TIntakeFormInvite } from "@/services/intake-form.service";
 import { intakeFormService } from "@/services/intake-form.service";
 // local imports
+import { IntakeClientProjectsSection } from "./intake-client-projects-section";
 import { IntakeReceivedEmails } from "./intake-received-emails";
 import { IntakeTeamsSettings } from "./intake-teams-settings";
 
@@ -39,6 +40,16 @@ const FIELD_DESCRIPTIONS: Record<string, string> = {
 };
 
 const errorMessage = (error: unknown, fallback: string) => (error as { error?: string } | undefined)?.error ?? fallback;
+
+/** What removing the client from this project does — their other projects stay, on the same link. */
+const removeMessage = (invite: TIntakeFormInvite) => {
+  const others = (invite.projects ?? []).filter((project) => !project.is_current).map((project) => project.name);
+  const hidden = invite.hidden_project_count ?? 0;
+  if (hidden) others.push(`${hidden} other ${hidden === 1 ? "project" : "projects"}`);
+  return others.length
+    ? `They can no longer send requests to this project. They keep ${others.join(", ")} on the same link. Requests they already sent stay in Intake.`
+    : "They can no longer send requests to this project. Requests they already sent stay in Intake.";
+};
 
 const splitEmails = (text: string) =>
   text
@@ -68,6 +79,16 @@ export function IntakeFormSettings(props: Props) {
   const { data: invites, mutate: mutateInvites } = useSWR(
     key ? ["INTAKE_FORM_INVITES", ...key] : null,
     () => intakeFormService.fetchInvites(workspaceSlug, projectId),
+    { revalidateOnFocus: false }
+  );
+
+  const {
+    data: addableProjects,
+    error: addableProjectsError,
+    mutate: mutateAddableProjects,
+  } = useSWR(
+    key && isIntakeEnabled ? ["INTAKE_FORM_CLIENT_PROJECTS", ...key] : null,
+    () => intakeFormService.fetchClientProjects(workspaceSlug, projectId),
     { revalidateOnFocus: false }
   );
 
@@ -195,7 +216,9 @@ export function IntakeFormSettings(props: Props) {
             <h4 className="text-h6-medium text-primary">Invited clients</h4>
             <p className="mt-1 text-body-xs-regular text-tertiary">
               Each person logs in on the link with this email. Only they can send requests.
-              {!form.is_enabled && " Turn on the request link so they can use it."}
+              {!form.is_enabled && " Turn on the request link so they can use it."} A client with more than one project
+              uses the same link and picks the project on the form — give them other projects in &ldquo;Client
+              projects&rdquo; below.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -272,6 +295,22 @@ export function IntakeFormSettings(props: Props) {
             </div>
           )}
         </div>
+      )}
+
+      {/* the other projects the invited clients can send requests to, on this same link */}
+      {isIntakeEnabled && (
+        <IntakeClientProjectsSection
+          workspaceSlug={workspaceSlug}
+          projectId={projectId}
+          invites={invites}
+          addableProjects={addableProjects}
+          sendEmail={sendEmail}
+          projectsError={!!addableProjectsError}
+          onInvitesChange={(updated) =>
+            void (updated ? mutateInvites(updated, { revalidate: false }) : mutateInvites())
+          }
+          onProjectsChange={() => void mutateAddableProjects()}
+        />
       )}
 
       {/* who is emailed about new requests */}
@@ -355,7 +394,7 @@ export function IntakeFormSettings(props: Props) {
           }
         }}
         title={`Remove ${toRemove?.email ?? ""}?`}
-        content="They can no longer send requests to this project. Requests they already sent stay in Intake."
+        content={toRemove ? removeMessage(toRemove) : ""}
         isSubmitting={false}
         primaryButtonText={{ default: "Remove" }}
       />

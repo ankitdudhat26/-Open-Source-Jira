@@ -33,7 +33,6 @@ from plane.utils.host import base_host
 from plane.utils.teams import queue_intake_teams
 from plane.utils.intake_form import (
     invited_projects,
-    is_invited,
     open_form_filter,
     project_form,
     resolve_role_labels,
@@ -71,6 +70,12 @@ def _client_projects(user, form):
     return sorted(projects, key=lambda project: project.id != form.project_id)
 
 
+def _has_access(user, form):
+    """The client can use this link: they can send requests to at least one project of its workspace (the link's
+    own project or another one an admin added for them — one link serves all of a client's projects)."""
+    return bool(_client_projects(user, form))
+
+
 def _client_project(user, form, project_id):
     return next((project for project in _client_projects(user, form) if str(project.id) == str(project_id)), None)
 
@@ -87,7 +92,7 @@ class IntakeFormPortalEndpoint(BaseAPIView):
         data = {"project_name": form.project.name, "workspace_name": form.project.workspace.name}
         if not request.user.is_authenticated:
             return Response({**data, "access": "login"}, status=status.HTTP_200_OK)
-        if not is_invited(request.user, form.project_id):
+        if not _has_access(request.user, form):
             return Response({**data, "access": "not_invited", "email": request.user.email}, status=status.HTTP_200_OK)
         return Response(
             {
@@ -110,7 +115,7 @@ class IntakeFormProfileEndpoint(BaseAPIView):
 
     def patch(self, request, anchor):
         form = _form(anchor)
-        if not form or not is_invited(request.user, form.project_id):
+        if not form or not _has_access(request.user, form):
             return Response(NOT_AVAILABLE, status=status.HTTP_404_NOT_FOUND)
         if not set_full_name(request.user, request.data.get("full_name")):
             return Response({"error": "Enter your full name."}, status=status.HTTP_400_BAD_REQUEST)
@@ -125,14 +130,14 @@ class IntakeFormRequestEndpoint(BaseAPIView):
 
     def get(self, request, anchor):
         form = _form(anchor)
-        if not form or not is_invited(request.user, form.project_id):
+        if not form or not _has_access(request.user, form):
             return Response(NOT_AVAILABLE, status=status.HTTP_404_NOT_FOUND)
         project_ids = [project.id for project in _client_projects(request.user, form)]
         return Response(user_requests(request.user, project_ids), status=status.HTTP_200_OK)
 
     def post(self, request, anchor):
         form = _form(anchor)
-        if not form or not is_invited(request.user, form.project_id):
+        if not form or not _has_access(request.user, form):
             return Response(NOT_AVAILABLE, status=status.HTTP_404_NOT_FOUND)
         project = _client_project(request.user, form, request.data.get("project_id") or form.project_id)
         if not project:
@@ -255,7 +260,7 @@ class IntakeFormAttachmentEndpoint(BaseAPIView):
 
     def post(self, request, anchor, issue_id):
         form = _form(anchor)
-        if not form or not is_invited(request.user, form.project_id):
+        if not form or not _has_access(request.user, form):
             return Response(NOT_AVAILABLE, status=status.HTTP_404_NOT_FOUND)
         issue = Issue.objects.filter(pk=issue_id, created_by=request.user, issue_intake__isnull=False).first()
         if not issue or not _client_project(request.user, form, issue.project_id):
@@ -271,7 +276,7 @@ class IntakeFormAttachmentEndpoint(BaseAPIView):
 def _client_work_item(request, anchor, issue_id):
     """(form, work item) the client may see through the link, or (None, None)."""
     form = _form(anchor)
-    if not form or not is_invited(request.user, form.project_id):
+    if not form or not _has_access(request.user, form):
         return None, None
     issue = visible_work_items(request.user, _client_projects(request.user, form)).filter(pk=issue_id).first()
     return form, issue
@@ -282,7 +287,7 @@ class IntakeFormWorkItemListEndpoint(BaseAPIView):
 
     def get(self, request, anchor):
         form = _form(anchor)
-        if not form or not is_invited(request.user, form.project_id):
+        if not form or not _has_access(request.user, form):
             return Response(NOT_AVAILABLE, status=status.HTTP_404_NOT_FOUND)
         issues = visible_work_items(request.user, _client_projects(request.user, form))
         return Response([work_item_row(issue, request.user) for issue in issues], status=status.HTTP_200_OK)
@@ -435,7 +440,7 @@ class IntakeFormAssetEndpoint(BaseAPIView):
 
     def get(self, request, anchor, asset_id):
         form = _form(anchor)
-        if not form or not is_invited(request.user, form.project_id):
+        if not form or not _has_access(request.user, form):
             return Response({"error": "Not found."}, status=status.HTTP_404_NOT_FOUND)
         asset = FileAsset.objects.filter(
             pk=asset_id,
@@ -462,6 +467,11 @@ class IntakeFormNotificationEndpoint(BaseAPIView):
 
     def get(self, request, anchor):
         form = _form(anchor)
-        if not form or not is_invited(request.user, form.project_id):
+        if not form or not _has_access(request.user, form):
             return Response(NOT_AVAILABLE, status=status.HTTP_404_NOT_FOUND)
-        return Response(notifications(request.user, _client_projects(request.user, form)), status=status.HTTP_200_OK)
+        projects = _client_projects(request.user, form)
+        # ?project=<id>: only that project's (the project the client picked at the top of the page)
+        project_id = request.query_params.get("project")
+        if project_id:
+            projects = [project for project in projects if str(project.id) == project_id]
+        return Response(notifications(request.user, projects), status=status.HTTP_200_OK)

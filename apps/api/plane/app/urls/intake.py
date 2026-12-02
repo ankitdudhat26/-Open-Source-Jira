@@ -9,8 +9,10 @@ from plane.app.views import (
     IntakeViewSet,
     IntakeIssueViewSet,
     IntakeWorkItemDescriptionVersionEndpoint,
+    IntakeFormClientProjectsEndpoint,
     IntakeFormEndpoint,
     IntakeFormInviteEndpoint,
+    IntakeFormInviteProjectEndpoint,
     IntakeFormResetLinkEndpoint,
     IntakeTeamsChannelDetailEndpoint,
     IntakeTeamsChannelEndpoint,
@@ -53,6 +55,21 @@ urlpatterns = [
         "workspaces/<str:slug>/projects/<uuid:project_id>/intake-form/invites/<uuid:pk>/",
         IntakeFormInviteEndpoint.as_view(),
         name="intake-form-invites",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-form/client-projects/",
+        IntakeFormClientProjectsEndpoint.as_view(),
+        name="intake-form-client-projects",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-form/invites/<uuid:pk>/projects/",
+        IntakeFormInviteProjectEndpoint.as_view(),
+        name="intake-form-invite-projects",
+    ),
+    path(
+        "workspaces/<str:slug>/projects/<uuid:project_id>/intake-form/invites/<uuid:pk>/projects/<uuid:target_project_id>/",
+        IntakeFormInviteProjectEndpoint.as_view(),
+        name="intake-form-invite-project",
     ),
     path(
         "workspaces/<str:slug>/projects/<uuid:project_id>/intakes/",

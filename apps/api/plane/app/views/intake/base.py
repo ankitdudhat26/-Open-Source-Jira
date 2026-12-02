@@ -495,7 +495,9 @@ class IntakeIssueViewSet(BaseViewSet):
                     lambda: intake_request_status.delay(
                         str(intake_issue.id),
                         str(request.user.id),
-                        f"{base_host(request=request, is_space=True)}intake/{get_form(intake_issue.project).anchor}",
+                        # opens the portal on this request's project (a client may have several on the link)
+                        f"{base_host(request=request, is_space=True)}intake/{get_form(intake_issue.project).anchor}"
+                        f"?project={intake_issue.project_id}",
                     )
                 )
             if "status" in request.data:

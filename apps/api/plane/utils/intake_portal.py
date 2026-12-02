@@ -248,6 +248,7 @@ def notifications(user, projects, limit=50):
         events.append(
             {
                 "id": f"request-{request.id}",
+                "project_id": str(request.project_id),
                 "kind": f"request_{label}",
                 "issue_id": str(request.issue_id) if request.status == 1 else None,
                 "key": key,
@@ -272,6 +273,7 @@ def notifications(user, projects, limit=50):
         events.append(
             {
                 "id": f"activity-{activity.id}",
+                "project_id": str(issue.project_id),
                 "kind": activity.field,
                 "issue_id": str(issue.id),
                 "key": f"{issue.project.identifier}-{issue.sequence_id}",

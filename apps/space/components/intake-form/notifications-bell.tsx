@@ -19,6 +19,8 @@ type Props = {
   anchor: string;
   /** opens the work item an event is about */
   onOpen: (issueId: string) => void;
+  /** only this project's notifications (the project the client picked); unset: all of their projects */
+  projectId?: string;
 };
 
 const KIND_STYLES: Record<string, string> = {
@@ -33,30 +35,43 @@ const LATEST_COUNT = 8;
 
 const seenKey = (anchor: string) => `intake-portal-seen-${anchor}`;
 
-const readSeen = (anchor: string) => {
+const readSeenKey = (key: string) => {
   try {
-    return window.localStorage.getItem(seenKey(anchor)) ?? "";
+    return window.localStorage.getItem(seenKey(key)) ?? "";
   } catch {
     return "";
   }
 };
 
 /**
+ * The newest notification the client has seen — of the project when given (each project's bell is tracked apart),
+ * else of the whole link; a project not opened yet starts from what was seen on the link before.
+ */
+const readSeen = (linkAnchor: string, projectId?: string) =>
+  (projectId && readSeenKey(`${linkAnchor}-${projectId}`)) || readSeenKey(linkAnchor);
+
+/**
  * The bell in the header: what happened to the client's requests (accepted, declined, duplicate) and to their work
  * items (state changes, comments, files from the team), newest first. What is new since they last opened it is counted.
  */
-export function NotificationsBell({ base, anchor, onOpen }: Props) {
+export function NotificationsBell({ base, anchor: linkAnchor, onOpen, projectId }: Props) {
+  // what is "new" is remembered per project
+  const anchor = projectId ? `${linkAnchor}-${projectId}` : linkAnchor;
   const [isOpen, setIsOpen] = useState(false);
   // every notification, full screen ("View all")
   const [isAllOpen, setIsAllOpen] = useState(false);
   const [seen, setSeen] = useState("");
   const panelRef = useRef<HTMLDivElement>(null);
-  const { data: events } = useSWR(`${base}notifications/`, (url: string) => getJson<TNotification[]>(url), {
-    refreshInterval: 60_000,
-    revalidateOnFocus: true,
-  });
+  const { data: events } = useSWR(
+    `${base}notifications/${projectId ? `?project=${projectId}` : ""}`,
+    (url: string) => getJson<TNotification[]>(url),
+    {
+      refreshInterval: 60_000,
+      revalidateOnFocus: true,
+    }
+  );
 
-  useEffect(() => setSeen(readSeen(anchor)), [anchor]);
+  useEffect(() => setSeen(readSeen(linkAnchor, projectId)), [linkAnchor, projectId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -83,7 +98,7 @@ export function NotificationsBell({ base, anchor, onOpen }: Props) {
   // opening marks everything as seen; the dots of what was new stay until the panel closes
   const close = () => {
     setIsOpen(false);
-    setSeen(readSeen(anchor));
+    setSeen(readSeen(linkAnchor, projectId));
   };
   const toggle = () => {
     if (isOpen) return close();

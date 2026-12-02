@@ -57,6 +57,7 @@ export type TWorkItemDetail = TWorkItemRow & {
 
 export type TNotification = {
   id: string;
+  project_id?: string;
   kind: string;
   issue_id: string | null;
   key: string;
@@ -137,6 +138,8 @@ export type TOptionSelectProps = {
   icon?: (option: TOption) => React.ReactNode;
   /** md for a filter in a toolbar, lg (default) for a form field */
   size?: "md" | "lg";
+  /** the open list as wide as the field (so long names show in full) instead of hugging its options */
+  matchFieldWidth?: boolean;
 } & (
   | { multiple?: false; value: string; onChange: (id: string) => void }
   | {
@@ -148,7 +151,7 @@ export type TOptionSelectProps = {
 
 /** A field-style dropdown whose options (and selected value) carry an icon: type colour, priority, label colour. */
 export function OptionSelect(props: TOptionSelectProps) {
-  const { options, placeholder, icon, size = "lg" } = props;
+  const { options, placeholder, icon, size = "lg", matchFieldWidth = false } = props;
   const byId = new Map(options.map((option) => [option.id, option]));
   const common = {
     getValues: () => options,
@@ -158,6 +161,7 @@ export function OptionSelect(props: TOptionSelectProps) {
     placeholder,
     showSearch: options.length > 8,
     pinSelected: false,
+    contentSizing: matchFieldWidth ? ("anchor" as const) : ("auto" as const),
   };
   const trigger = (
     // the select chrome's border width is dropped from its class list in this app — set it here

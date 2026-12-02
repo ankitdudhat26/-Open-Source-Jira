@@ -57,6 +57,7 @@ type TPortal = {
 type TRequest = {
   id: string;
   issue_id: string;
+  project_id: string;
   project_name: string;
   key: string;
   name: string;
@@ -370,6 +371,60 @@ function StatusNote({ request }: { request: TRequest }) {
   return <span>Waiting for review.</span>;
 }
 
+const pickedProjectKey = (anchor: string) => `intake-portal-project-${anchor}`;
+
+const readPickedProject = (anchor: string) => {
+  try {
+    return window.localStorage.getItem(pickedProjectKey(anchor));
+  } catch {
+    return null;
+  }
+};
+
+const writePickedProject = (anchor: string, projectId: string) => {
+  try {
+    window.localStorage.setItem(pickedProjectKey(anchor), projectId);
+  } catch {
+    // private mode: the choice lasts until the page is reloaded
+  }
+};
+
+type TProjectSwitcherProps = {
+  forms: TProjectForm[];
+  selected: TProjectForm;
+  onChange: (projectId: string) => void;
+};
+
+/**
+ * The project the page shows, for a client with more than one: new requests go to it, and Request Status, Work Items
+ * and the bell list its records only.
+ */
+function ProjectSwitcher({ forms, selected, onChange }: TProjectSwitcherProps) {
+  const options = forms.map((item) => ({ id: item.project_id, name: item.project_name }));
+  return (
+    <section
+      aria-label="Project"
+      className="flex flex-col gap-3 rounded-lg border border-subtle bg-surface-1 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+    >
+      <div className="min-w-0">
+        <p className="text-body-sm-medium text-primary">Project</p>
+        <p className="text-body-xs-regular text-tertiary">
+          Pick a project to send it a request and see its requests, work items and their history.
+        </p>
+      </div>
+      <div className="w-full shrink-0 sm:w-[28rem]">
+        <OptionSelect
+          options={options}
+          placeholder="Choose the project"
+          value={selected.project_id}
+          matchFieldWidth
+          onChange={(value) => value && onChange(value)}
+        />
+      </div>
+    </section>
+  );
+}
+
 type TRequestListProps = {
   requests: TRequest[];
   showProject: boolean;
@@ -548,6 +603,15 @@ function Message({ title, children }: { title: string; children: React.ReactNode
  */
 export function IntakePortal({ anchor }: { anchor: string }) {
   const [tab, setTab] = useState<"new" | "requests" | "work-items">("new");
+  // the project the client is looking at (when they have more than one), remembered for this link
+  const [pickedProjectId, setPickedProjectId] = useState<string | null>(null);
+  // read after the first render (the server render has no browser storage); a link that names the project (from an
+  // email about one of its requests) wins over the remembered one
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("project");
+    if (fromUrl) writePickedProject(anchor, fromUrl);
+    setPickedProjectId(fromUrl || readPickedProject(anchor));
+  }, [anchor]);
   // the work item whose details are open (from Work Items, an accepted request or a notification)
   const [openIssueId, setOpenIssueId] = useState<string | null>(null);
   const base = `${API_BASE_URL}/api/public/intake-forms/${anchor}/`;
@@ -614,16 +678,31 @@ export function IntakePortal({ anchor }: { anchor: string }) {
     );
   } else {
     const forms = portal.forms ?? [];
+    const isMulti = forms.length > 1;
+    // the picked project while the client still has it, else the link's own project (listed first)
+    const selected = forms.find((item) => item.project_id === pickedProjectId) ?? forms[0];
+    const ofSelected = <T extends { project_id: string }>(rows: T[] | undefined) =>
+      rows && isMulti && selected ? rows.filter((row) => row.project_id === selected.project_id) : rows;
+    const shownRequests = ofSelected(requests);
+    const shownWorkItems = ofSelected(workItems);
     content = (
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-1">
-          <h1 className="text-h3-semibold text-primary">
-            {forms.length > 1 ? "Requests" : `Requests to ${portal.project_name}`}
-          </h1>
+          <h1 className="text-h3-semibold text-primary">Requests to {selected?.project_name ?? portal.project_name}</h1>
           <p className="text-body-sm-regular text-tertiary">
             Send a request to the team and follow what happens to it. A declined request shows the reason.
           </p>
         </div>
+        {isMulti && selected && (
+          <ProjectSwitcher
+            forms={forms}
+            selected={selected}
+            onChange={(projectId) => {
+              setPickedProjectId(projectId);
+              writePickedProject(anchor, projectId);
+            }}
+          />
+        )}
         {portal.needs_name && (
           <FullNamePrompt
             base={base}
@@ -636,8 +715,8 @@ export function IntakePortal({ anchor }: { anchor: string }) {
           {(
             [
               ["new", "New request"],
-              ["requests", `Request Status${requests ? ` (${requests.length})` : ""}`],
-              ["work-items", `Work Items${workItems ? ` (${workItems.length})` : ""}`],
+              ["requests", `Request Status${shownRequests ? ` (${shownRequests.length})` : ""}`],
+              ["work-items", `Work Items${shownWorkItems ? ` (${shownWorkItems.length})` : ""}`],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -655,12 +734,28 @@ export function IntakePortal({ anchor }: { anchor: string }) {
             </button>
           ))}
         </div>
-        {tab === "new" ? (
-          <RequestForm anchor={anchor} forms={forms} onSent={() => void mutateRequests()} />
-        ) : tab === "requests" && requests ? (
-          <RequestList requests={requests} showProject={forms.length > 1} onOpen={setOpenIssueId} />
-        ) : tab === "work-items" && workItems ? (
-          <WorkItemsTable items={workItems} showProject={forms.length > 1} onOpen={setOpenIssueId} />
+        {tab === "new" && selected ? (
+          // the form of the picked project (its types, labels and fields); a new project starts a fresh form
+          <RequestForm
+            key={selected.project_id}
+            anchor={anchor}
+            forms={[selected]}
+            onSent={() => void mutateRequests()}
+          />
+        ) : tab === "requests" && shownRequests ? (
+          <RequestList
+            key={selected?.project_id}
+            requests={shownRequests}
+            showProject={false}
+            onOpen={setOpenIssueId}
+          />
+        ) : tab === "work-items" && shownWorkItems ? (
+          <WorkItemsTable
+            key={selected?.project_id}
+            items={shownWorkItems}
+            showProject={false}
+            onOpen={setOpenIssueId}
+          />
         ) : (
           <div className="flex justify-center py-16">
             <LogoSpinner />
@@ -687,7 +782,10 @@ export function IntakePortal({ anchor }: { anchor: string }) {
             <>
               <span className="h-5 w-px shrink-0 bg-layer-3" />
               <span className="truncate text-body-xs-medium text-secondary">
-                {portal.workspace_name} · {portal.project_name}
+                {portal.workspace_name} ·{" "}
+                {(portal.forms ?? []).find((item) => item.project_id === pickedProjectId)?.project_name ??
+                  (portal.forms ?? [])[0]?.project_name ??
+                  portal.project_name}
               </span>
             </>
           )}
@@ -696,7 +794,19 @@ export function IntakePortal({ anchor }: { anchor: string }) {
           <ThemeSwitch />
           {portal?.access === "ok" && (
             <>
-              <NotificationsBell base={base} anchor={anchor} onOpen={setOpenIssueId} />
+              <NotificationsBell
+                base={base}
+                anchor={anchor}
+                onOpen={setOpenIssueId}
+                projectId={
+                  (portal.forms ?? []).length > 1
+                    ? (
+                        (portal.forms ?? []).find((item) => item.project_id === pickedProjectId) ??
+                        (portal.forms ?? [])[0]
+                      )?.project_id
+                    : undefined
+                }
+              />
               <span className="h-5 w-px shrink-0 bg-layer-3" />
               <EditNameMenu
                 base={base}

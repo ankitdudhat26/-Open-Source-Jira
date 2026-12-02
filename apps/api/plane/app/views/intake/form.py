@@ -6,6 +6,7 @@
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db.models import Count
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 # Third party imports
@@ -16,10 +17,18 @@ from rest_framework.response import Response
 from ..base import BaseAPIView
 from plane.app.permissions import allow_permission, ROLE
 from plane.bgtasks.intake_form_invitation_task import intake_form_invitation
-from plane.db.models import IntakeFormInvite, IntakeIssue, Project, ProjectMember, User
+from plane.db.models import IntakeFormInvite, IntakeIssue, Project, ProjectMember, User, WorkspaceMember
 from plane.db.models.intake import get_form_anchor
+from plane.utils.access_control import denies
 from plane.utils.host import base_host
-from plane.utils.intake_form import IntakeFormError, form_fields, get_form, open_form_filter, save_form_fields
+from plane.utils.intake_form import (
+    CLIENT_ROLE,
+    IntakeFormError,
+    form_fields,
+    get_form,
+    open_form_filter,
+    save_form_fields,
+)
 from plane.utils.project_membership import is_project_client
 
 MAX_INVITES_PER_REQUEST = 50
@@ -53,7 +62,45 @@ def _form_data(request, form):
     }
 
 
-def _invites_data(project_id):
+def _client_projects_by_email(project, emails):
+    """{email: [project, ...]} — every project of the workspace each client can send requests to: invited to its form,
+    or a client of the project. One request link serves all of them (the client picks the project on the form)."""
+    by_email = {email: {} for email in emails}
+    if not emails:
+        return {}
+    invites = (
+        IntakeFormInvite.objects.annotate(lower_email=Lower("email"))
+        .filter(
+            workspace_id=project.workspace_id,
+            lower_email__in=emails,
+            project__archived_at__isnull=True,
+            project__deleted_at__isnull=True,
+        )
+        .select_related("project")
+    )
+    for invite in invites:
+        by_email[invite.lower_email][invite.project_id] = (invite.project, "invite")
+    client_members = (
+        ProjectMember.objects.annotate(lower_email=Lower("member__email"))
+        .filter(
+            workspace_id=project.workspace_id,
+            lower_email__in=emails,
+            role=CLIENT_ROLE,
+            is_active=True,
+            project__archived_at__isnull=True,
+            project__deleted_at__isnull=True,
+        )
+        .select_related("project")
+    )
+    for member in client_members:
+        # a client of the project keeps it whatever the invites say — managed in that project's Members, not here
+        by_email[member.lower_email][member.project_id] = (member.project, "member")
+    return by_email
+
+
+def _invites_data(project_id, user=None):
+    """The clients invited to the project's form; for each, all the projects they can send requests to on the link."""
+    project = Project.objects.get(pk=project_id)
     invites = list(IntakeFormInvite.objects.filter(project_id=project_id).order_by("email"))
     emails = [invite.email.lower() for invite in invites]
     users = {user.email.lower(): user for user in User.objects.filter(email__in=emails)} if emails else {}
@@ -63,21 +110,92 @@ def _invites_data(project_id):
         .annotate(count=Count("id"))
         .values_list("created_by_id", "count")
     )
+    projects_by_email = _client_projects_by_email(project, emails)
+    open_ids = set(
+        Project.objects.filter(open_form_filter(), workspace_id=project.workspace_id).values_list("id", flat=True)
+    )
+    manageable = manageable_project_ids(user, project, "delete") if user else set()
+    # other projects are named only to someone who can see them (a workspace admin, or a member of the project)
+    visible = visible_project_ids(user, project.workspace_id) if user else {project.id}
     data = []
     for invite in invites:
-        user = users.get(invite.email.lower())
+        client = users.get(invite.email.lower())
+        all_projects = list(projects_by_email.get(invite.email.lower(), {}).values())
+        client_projects = sorted(
+            [item for item in all_projects if item[0].id == project.id or item[0].id in visible],
+            key=lambda item: (item[0].id != project.id, item[0].name.casefold()),
+        )
         data.append(
             {
                 "id": str(invite.id),
                 "email": invite.email,
-                "name": (user.display_name if user else "") or "",
-                "has_account": bool(user),
-                "request_count": request_counts.get(user.id, 0) if user else 0,
+                "name": (client.display_name if client else "") or "",
+                "has_account": bool(client),
+                "request_count": request_counts.get(client.id, 0) if client else 0,
                 "last_sent_at": invite.last_sent_at,
                 "created_at": invite.created_at,
+                "projects": [
+                    {
+                        "id": str(item.id),
+                        "name": item.name,
+                        "is_current": item.id == project.id,
+                        # the project takes requests now (Intake and its request link on)
+                        "is_open": item.id in open_ids,
+                        # invited here (removable by an admin of that project); "member": a client of the project
+                        "access": access,
+                        "can_remove": item.id != project.id and access == "invite" and item.id in manageable,
+                    }
+                    for item, access in client_projects
+                ],
+                # their projects the viewer is not in: counted, not named
+                "hidden_project_count": len(all_projects) - len(client_projects),
             }
         )
     return data
+
+
+def admin_project_ids(user, workspace_id):
+    """The projects of the workspace the user administers (project Admin, or a workspace admin in the project) —
+    the ones they may add a client to."""
+    memberships = ProjectMember.objects.filter(
+        member=user,
+        workspace_id=workspace_id,
+        is_active=True,
+        project__archived_at__isnull=True,
+        project__deleted_at__isnull=True,
+    )
+    is_workspace_admin = WorkspaceMember.objects.filter(
+        member=user, workspace_id=workspace_id, role=ROLE.ADMIN.value, is_active=True
+    ).exists()
+    if not is_workspace_admin:
+        memberships = memberships.filter(role=ROLE.ADMIN.value)
+    return set(memberships.values_list("project_id", flat=True))
+
+
+def manageable_project_ids(user, project, action):
+    """The projects the user administers where Settings → Roles & access also lets them change the intake form
+    ("create" to add a client, "delete" to remove one) — the same rule as on each project's own settings page."""
+    slug = project.workspace.slug
+    return {
+        project_id
+        for project_id in admin_project_ids(user, project.workspace_id)
+        if not denies(user, slug, project_id, "project_settings", action)
+    }
+
+
+def visible_project_ids(user, workspace_id):
+    """The projects of the workspace the user can see: all for a workspace admin, else the ones they are in."""
+    if WorkspaceMember.objects.filter(
+        member=user, workspace_id=workspace_id, role=ROLE.ADMIN.value, is_active=True
+    ).exists():
+        return set(
+            Project.objects.filter(workspace_id=workspace_id, archived_at__isnull=True).values_list("id", flat=True)
+        )
+    return set(
+        ProjectMember.objects.filter(member=user, workspace_id=workspace_id, is_active=True).values_list(
+            "project_id", flat=True
+        )
+    )
 
 
 class IntakeFormEndpoint(BaseAPIView):
@@ -143,7 +261,7 @@ class IntakeFormInviteEndpoint(BaseAPIView):
 
     @allow_permission([ROLE.ADMIN])
     def get(self, request, slug, project_id):
-        return Response(_invites_data(project_id), status=status.HTTP_200_OK)
+        return Response(_invites_data(project_id, request.user), status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN])
     def post(self, request, slug, project_id):
@@ -183,7 +301,7 @@ class IntakeFormInviteEndpoint(BaseAPIView):
                 invite.save(update_fields=["last_sent_at", "updated_at"])
             if send_email:
                 intake_form_invitation.delay(email, str(project.id), url, str(request.user.id))
-        return Response(_invites_data(project_id), status=status.HTTP_200_OK)
+        return Response(_invites_data(project_id, request.user), status=status.HTTP_200_OK)
 
     @allow_permission([ROLE.ADMIN])
     def delete(self, request, slug, project_id, pk):
@@ -191,3 +309,108 @@ class IntakeFormInviteEndpoint(BaseAPIView):
         if invite:
             invite.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class IntakeFormClientProjectsEndpoint(BaseAPIView):
+    """The projects an admin can add a client to (the ones they administer), for "Add project" on an invited client."""
+
+    @allow_permission([ROLE.ADMIN])
+    def get(self, request, slug, project_id):
+        project = Project.objects.select_related("workspace").get(pk=project_id, workspace__slug=slug)
+        ids = manageable_project_ids(request.user, project, "create")
+        open_ids = set(Project.objects.filter(open_form_filter(), pk__in=ids).values_list("id", flat=True))
+        projects = Project.objects.filter(pk__in=ids).order_by("name")
+        return Response(
+            [
+                {
+                    "id": str(item.id),
+                    "name": item.name,
+                    "identifier": item.identifier,
+                    "intake_enabled": item.intake_view,
+                    "is_open": item.id in open_ids,
+                }
+                for item in projects
+            ],
+            status=status.HTTP_200_OK,
+        )
+
+
+class IntakeFormInviteProjectEndpoint(BaseAPIView):
+    """Add another project to an invited client, or take one away. The client keeps using the same request link and
+    picks the project on the form; each project's requests land in that project's Intake."""
+
+    def _invite(self, slug, project_id, pk):
+        return IntakeFormInvite.objects.filter(pk=pk, project_id=project_id, workspace__slug=slug).first()
+
+    def _target(self, request, invite, target_id, action):
+        """(project, error response) — the project to add/remove, which the admin must administer (and be allowed to
+        change the intake form of, under Settings → Roles & access)."""
+        target = (
+            Project.objects.filter(pk=target_id, workspace_id=invite.workspace_id, archived_at__isnull=True)
+            .select_related("workspace")
+            .first()
+        )
+        if not target:
+            return None, Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+        if target.id not in manageable_project_ids(request.user, target, action):
+            return None, Response(
+                {"error": f"Only an admin of {target.name} can add or remove its clients."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return target, None
+
+    @allow_permission([ROLE.ADMIN])
+    def post(self, request, slug, project_id, pk):
+        invite = self._invite(slug, project_id, pk)
+        if not invite:
+            return Response({"error": "Invited client not found."}, status=status.HTTP_404_NOT_FOUND)
+        target, error = self._target(request, invite, request.data.get("project_id"), "create")
+        if error:
+            return error
+        if not target.intake_view:
+            return Response(
+                {"error": f"Turn on Intake in {target.name} first (its Project settings → Intake)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        email = invite.email.lower()
+        send_email = request.data.get("send_email", True) is not False
+        sent_at = timezone.now() if send_email else None
+        target_invite = IntakeFormInvite.objects.filter(project=target, email__iexact=email).first()
+        if not target_invite:
+            target_invite = IntakeFormInvite.objects.create(project=target, email=email, last_sent_at=sent_at)
+        elif send_email:
+            target_invite.last_sent_at = sent_at
+            target_invite.save(update_fields=["last_sent_at", "updated_at"])
+        # the project must take requests for the client to pick it on the form
+        target_form = get_form(target)
+        link_turned_on = not target_form.is_enabled
+        if link_turned_on:
+            target_form.is_enabled = True
+            target_form.save(update_fields=["is_enabled", "updated_at"])
+        if send_email:
+            # the link they already use (this project's) while it is open — any of their projects' links shows all of
+            # them; with this one off, the added project's own link
+            current_is_open = Project.objects.filter(open_form_filter(), pk=invite.project_id).exists()
+            link_form = get_form(invite.project) if current_is_open else target_form
+            # ?project=: the link opens on the added project
+            link = f"{form_url(request, link_form)}?project={target.id}"
+            intake_form_invitation.delay(email, str(target.id), link, str(request.user.id))
+        return Response(
+            {"invites": _invites_data(project_id, request.user), "link_turned_on": link_turned_on},
+            status=status.HTTP_200_OK,
+        )
+
+    @allow_permission([ROLE.ADMIN])
+    def delete(self, request, slug, project_id, pk, target_project_id):
+        invite = self._invite(slug, project_id, pk)
+        if not invite:
+            return Response({"error": "Invited client not found."}, status=status.HTTP_404_NOT_FOUND)
+        if str(target_project_id) == str(project_id):
+            return Response(
+                {"error": "Use Remove to take the client off this project."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        target, error = self._target(request, invite, target_project_id, "delete")
+        if error:
+            return error
+        IntakeFormInvite.objects.filter(project=target, email__iexact=invite.email).delete()
+        return Response({"invites": _invites_data(project_id, request.user)}, status=status.HTTP_200_OK)

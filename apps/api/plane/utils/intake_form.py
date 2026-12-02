@@ -5,6 +5,7 @@
 """The request form of a project's Intake: which fields it shows, who is invited to it (clients log in on its link),
 and the requests they sent with their status."""
 
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 
 from plane.db.models import IntakeForm, IntakeFormInvite, IntakeIssue, Label, Project, ProjectIssueType, ProjectMember
@@ -43,8 +44,16 @@ class IntakeFormError(Exception):
 
 
 def get_form(project):
-    """The project's form, created on first use (link off, every field on)."""
-    return IntakeForm.objects.filter(project=project).first() or IntakeForm.objects.create(project=project)
+    """The project's form, created on first use (link off, every field on). Safe when two requests create it at once
+    (e.g. several clients added to the same project together): the second one gets the form the first made."""
+    form = IntakeForm.objects.filter(project=project).first()
+    if form:
+        return form
+    try:
+        with transaction.atomic():
+            return IntakeForm.objects.create(project=project)
+    except IntegrityError:
+        return IntakeForm.objects.get(project=project)
 
 
 def form_fields(project_id):

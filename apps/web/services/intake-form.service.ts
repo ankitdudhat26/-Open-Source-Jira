@@ -38,6 +38,33 @@ export type TIntakeFormInvite = {
   request_count: number;
   last_sent_at: string | null;
   created_at: string;
+  /** every project the client can send requests to on the link — they pick one on the form when there are several */
+  projects: TIntakeClientProject[];
+  /** their other projects the viewer is not a member of — counted, not named */
+  hidden_project_count: number;
+};
+
+/** One of an invited client's projects. */
+export type TIntakeClientProject = {
+  id: string;
+  name: string;
+  /** the project of this settings page */
+  is_current: boolean;
+  /** Intake and the request link are on — the client can pick it now */
+  is_open: boolean;
+  /** "invite": invited to its form; "member": a client of the project (managed in Members) */
+  access: "invite" | "member";
+  /** the admin may take it away here */
+  can_remove: boolean;
+};
+
+/** A project the admin can add a client to (they administer it). */
+export type TIntakeAddableProject = {
+  id: string;
+  name: string;
+  identifier: string;
+  intake_enabled: boolean;
+  is_open: boolean;
 };
 
 /** A Microsoft Teams channel or chat that gets a card for every new Intake request. */
@@ -103,6 +130,36 @@ export class IntakeFormService extends APIService {
 
   removeInvite(workspaceSlug: string, projectId: string, inviteId: string): Promise<void> {
     return unwrap(this.delete(`${this.url(workspaceSlug, projectId)}invites/${inviteId}/`));
+  }
+
+  /** The projects the admin can add a client to (the ones they administer). */
+  fetchClientProjects(workspaceSlug: string, projectId: string): Promise<TIntakeAddableProject[]> {
+    return unwrap(this.get(`${this.url(workspaceSlug, projectId)}client-projects/`));
+  }
+
+  /** Lets an invited client send requests to another project on the same link (its request link is turned on). */
+  addClientProject(
+    workspaceSlug: string,
+    projectId: string,
+    inviteId: string,
+    targetProjectId: string,
+    sendEmail = true
+  ): Promise<{ invites: TIntakeFormInvite[]; link_turned_on: boolean }> {
+    return unwrap(
+      this.post(`${this.url(workspaceSlug, projectId)}invites/${inviteId}/projects/`, {
+        project_id: targetProjectId,
+        send_email: sendEmail,
+      })
+    );
+  }
+
+  removeClientProject(
+    workspaceSlug: string,
+    projectId: string,
+    inviteId: string,
+    targetProjectId: string
+  ): Promise<{ invites: TIntakeFormInvite[] }> {
+    return unwrap(this.delete(`${this.url(workspaceSlug, projectId)}invites/${inviteId}/projects/${targetProjectId}/`));
   }
 
   // ---- Microsoft Teams --------------------------------------------------------------------------------------------

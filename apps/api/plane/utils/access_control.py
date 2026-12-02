@@ -463,6 +463,12 @@ def _decide(user, slug, project_id, feature, action):
     return value
 
 
+def denies(user, slug, project_id, feature, action):
+    """True when Settings → Roles & access denies the person this action in that project — the same decision a request
+    to that project's own endpoints gets (for endpoints that act on another project than the one in their URL)."""
+    return _decide(user, slug, str(project_id), feature, action) is False
+
+
 def workspace_access(user, slug, feature, action):
     """What an admin set for the person's workspace role (or for them) — True, False or None (built-in rule)."""
     membership = WorkspaceMember.objects.filter(workspace__slug=slug, member=user, is_active=True).first()
