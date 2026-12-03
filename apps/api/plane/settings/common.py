@@ -377,6 +377,9 @@ SESSION_COOKIE_AGE = int(os.environ.get("SESSION_COOKIE_AGE", 604800))
 SESSION_COOKIE_NAME = os.environ.get("SESSION_COOKIE_NAME", "session-id")
 SESSION_COOKIE_DOMAIN = os.environ.get("COOKIE_DOMAIN", None)
 SESSION_SAVE_EVERY_REQUEST = os.environ.get("SESSION_SAVE_EVERY_REQUEST", "0") == "1"
+# A signed-in session is renewed (another SESSION_COOKIE_AGE from now) on the first request after this many seconds,
+# so people who keep using the app stay signed in and only an idle session expires. 0 turns renewing off.
+SESSION_REFRESH_INTERVAL = int(os.environ.get("SESSION_REFRESH_INTERVAL", 3600))
 
 # Admin Cookie
 ADMIN_SESSION_COOKIE_NAME = "admin-session-id"

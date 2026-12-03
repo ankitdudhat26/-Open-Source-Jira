@@ -12,6 +12,9 @@ from django.utils.cache import patch_vary_headers
 from django.utils.deprecation import MiddlewareMixin
 from django.utils.http import http_date
 
+# when the session was last renewed (epoch seconds), kept in the session itself
+REFRESHED_AT_KEY = "_refreshed_at"
+
 
 class SessionMiddleware(MiddlewareMixin):
     def __init__(self, get_response):
@@ -25,6 +28,24 @@ class SessionMiddleware(MiddlewareMixin):
         else:
             session_key = request.COOKIES.get(settings.SESSION_COOKIE_NAME)
         request.session = self.SessionStore(session_key)
+
+    def _renew_if_due(self, request, response, cookie_name, is_admin_path):
+        """
+        Keep a signed-in user's session alive while they use the app: on the first request after
+        SESSION_REFRESH_INTERVAL, mark the session modified, so it is saved with a new expiry (SESSION_COOKIE_AGE from
+        now) and the cookie is sent again. Without this a session ends SESSION_COOKIE_AGE after sign-in, however active
+        the user is. The admin (god mode) session keeps its own short, fixed lifetime.
+        """
+        interval = settings.SESSION_REFRESH_INTERVAL
+        if interval <= 0 or is_admin_path or cookie_name not in request.COOKIES or response.status_code >= 400:
+            return
+        session = request.session
+        if "_auth_user_id" not in session:
+            return
+        now = int(time.time())
+        refreshed_at = session.get(REFRESHED_AT_KEY)
+        if not isinstance(refreshed_at, int) or now - refreshed_at >= interval:
+            session[REFRESHED_AT_KEY] = now
 
     def process_response(self, request, response):
         """
@@ -42,6 +63,9 @@ class SessionMiddleware(MiddlewareMixin):
         # The session should be deleted only if the session is entirely empty.
         is_admin_path = "instances" in request.path
         cookie_name = settings.ADMIN_SESSION_COOKIE_NAME if is_admin_path else settings.SESSION_COOKIE_NAME
+        if not empty:
+            self._renew_if_due(request, response, cookie_name, is_admin_path)
+            modified = request.session.modified
 
         if cookie_name in request.COOKIES and empty:
             response.delete_cookie(
