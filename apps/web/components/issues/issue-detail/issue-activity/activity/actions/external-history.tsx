@@ -12,6 +12,7 @@ import { cn } from "@plane/utils";
 // hooks
 import { useIssueDetail } from "@/hooks/store/use-issue-detail";
 import { useProjectState } from "@/hooks/store/use-project-state";
+import { actorName } from "./helpers/activity";
 
 type Props = { activityId: string; ends: "top" | "bottom" | undefined };
 
@@ -140,8 +141,8 @@ export const ExternalHistoryActivity = observer(function ExternalHistoryActivity
 
   const fromJira = activity.external_source === "jira";
   const name =
-    (fromJira ? activity.external_actor_name : activity.actor_detail?.display_name) ||
-    activity.actor_detail?.display_name ||
+    (fromJira ? activity.external_actor_name : actorName(activity.actor_detail)) ||
+    actorName(activity.actor_detail) ||
     activity.external_actor_name ||
     "HLIS Flow";
   const field = activity.field ?? "";

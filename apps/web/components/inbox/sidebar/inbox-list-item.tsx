@@ -13,9 +13,8 @@ import { Avatar } from "@makeplane/propel/components/avatar";
 import { PriorityIcon } from "@plane/blocks/icons";
 import { Tooltip } from "@makeplane/propel/components/tooltip";
 import { Row } from "@plane/blocks/layout";
-import { cn, renderFormattedDate } from "@plane/utils";
+import { cn, getFileURL, renderFormattedDate } from "@plane/utils";
 // components
-import { ButtonAvatars } from "@/components/dropdowns/member/avatar";
 // hooks
 import { useLabel } from "@/hooks/store/use-label";
 import { useMember } from "@/hooks/store/use-member";
@@ -31,6 +30,10 @@ type InboxIssueListItemProps = {
   inboxIssueId: string;
   setIsMobileSidebar: (value: boolean) => void;
 };
+
+// the full name, as on the request (first and last), else the display name
+const fullNameOf = (user: { first_name?: string; last_name?: string; display_name?: string; email?: string }) =>
+  `${user.first_name ?? ""} ${user.last_name ?? ""}`.trim() || user.display_name || user.email || "";
 
 export const InboxIssueListItem = observer(function InboxIssueListItem(props: InboxIssueListItemProps) {
   const { workspaceSlug, projectId, inboxIssueId, projectIdentifier, setIsMobileSidebar } = props;
@@ -55,9 +58,9 @@ export const InboxIssueListItem = observer(function InboxIssueListItem(props: In
   const createdByDetails = issue?.created_by ? getUserDetails(issue?.created_by) : undefined;
   // a client who sent it through the Intake link is not in the member list: the request carries their name
   const sender = inboxIssue?.created_by_detail;
-  const senderName = sender
-    ? `${sender.first_name ?? ""} ${sender.last_name ?? ""}`.trim() || sender.display_name || sender.email
-    : "";
+  const isIntakeBot = !!createdByDetails?.email?.includes("intake@plane.so");
+  const creatorName = createdByDetails ? fullNameOf(createdByDetails) : sender ? fullNameOf(sender) : "";
+  const creatorEmail = createdByDetails?.email || sender?.email;
 
   return (
     <>
@@ -127,16 +130,23 @@ export const InboxIssueListItem = observer(function InboxIssueListItem(props: In
                 </>
               )}
             </div>
-            {/* created by */}
-            {createdByDetails && createdByDetails.email?.includes("intake@plane.so") ? (
+            {/* created by: always the avatar and the name, whether the sender is a member (a client can be a guest of
+                the workspace) or a client known only from the request */}
+            {isIntakeBot ? (
               <Avatar alt="HLIS Flow" fallback="H" size="xs" />
-            ) : createdByDetails ? (
-              <ButtonAvatars showTooltip={false} userIds={createdByDetails?.id} />
-            ) : sender ? (
-              <Tooltip label={`Created by ${senderName} · ${sender.email}`} disabled={isMobile}>
-                <span className="flex max-w-32 items-center gap-1 text-11 text-tertiary">
-                  <Avatar alt={senderName} fallback={senderName[0]?.toUpperCase() ?? "?"} size="xs" />
-                  <span className="truncate">{senderName}</span>
+            ) : creatorName ? (
+              <Tooltip
+                label={`Created by ${creatorName}${creatorEmail ? ` · ${creatorEmail}` : ""}`}
+                disabled={isMobile}
+              >
+                <span className="flex max-w-32 shrink-0 items-center gap-1 text-11 text-tertiary">
+                  <Avatar
+                    alt={creatorName}
+                    src={createdByDetails?.avatar_url ? getFileURL(createdByDetails.avatar_url) : undefined}
+                    fallback={creatorName[0]?.toUpperCase() ?? "?"}
+                    size="xs"
+                  />
+                  <span className="truncate">{creatorName}</span>
                 </span>
               </Tooltip>
             ) : null}

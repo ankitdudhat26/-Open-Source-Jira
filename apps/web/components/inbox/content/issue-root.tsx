@@ -123,6 +123,12 @@ export const InboxIssueMainContent = observer(function InboxIssueMainContent(pro
 
   if (!issue?.project_id || !issue?.id) return <></>;
 
+  // the client's name (from their sign-up), else their display name or email
+  const sender = inboxIssue.created_by_detail;
+  const senderName = sender
+    ? `${sender.first_name ?? ""} ${sender.last_name ?? ""}`.trim() || sender.display_name || sender.email || ""
+    : "";
+
   return (
     <>
       <div className="space-y-4 pb-4">
@@ -132,9 +138,7 @@ export const InboxIssueMainContent = observer(function InboxIssueMainContent(pro
           <p className="text-caption-md-regular text-tertiary">
             Created by{" "}
             <span className="font-medium text-secondary" title={inboxIssue.created_by_detail.email}>
-              {`${inboxIssue.created_by_detail.first_name ?? ""} ${inboxIssue.created_by_detail.last_name ?? ""}`.trim() ||
-                inboxIssue.created_by_detail.display_name ||
-                inboxIssue.created_by_detail.email}
+              {senderName}
             </span>
           </p>
         )}
@@ -197,7 +201,8 @@ export const InboxIssueMainContent = observer(function InboxIssueMainContent(pro
                 createdByDisplayName:
                   inboxIssue.source === EInboxIssueSource.FORMS
                     ? "Intake Form user"
-                    : (getUserDetails(issue.created_by ?? "")?.display_name ?? ""),
+                    : // a client who sent it is usually not in the member list: use the name the request carries
+                      senderName || (getUserDetails(issue.created_by ?? "")?.display_name ?? ""),
                 id: issue.id,
                 isRestoreDisabled: !isEditable,
               }}

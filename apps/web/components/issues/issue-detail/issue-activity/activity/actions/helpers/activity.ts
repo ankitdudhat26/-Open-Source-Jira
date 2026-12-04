@@ -6,6 +6,10 @@
 
 import type { TIssueActivity } from "@plane/types";
 
+/** The person's full name (first and last), else their display name: a client shows as "Raju", not "fololat748". */
+export const actorName = (actor: Partial<TIssueActivity["actor_detail"]> | undefined | null): string =>
+  `${actor?.first_name ?? ""} ${actor?.last_name ?? ""}`.trim() || actor?.display_name || "";
+
 export const getRelationActivityContent = (activity: TIssueActivity | undefined): string | undefined => {
   if (!activity) return;
 
